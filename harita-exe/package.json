@@ -1,0 +1,22 @@
+{
+  "name": "harita-atolyesi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fantastik harita üretici ve düzenleyici",
+  "author": "Mustafa Çiçekli",
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.mustyck.haritaatolyesi",
+    "productName": "Harita Atölyesi",
+    "files": ["main.js", "app/**"],
+    "win": {
+      "target": "portable",
+      "icon": "icon.png",
+      "artifactName": "Harita-Atolyesi.exe"
+    }
+  }
+}
