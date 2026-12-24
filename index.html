@@ -1220,16 +1220,23 @@ document.querySelectorAll('#styles button').forEach(b=>b.addEventListener('click
 const V={x:0,y:0,w:1000,h:700},ptrs=new Map();let pinch=null,panning=null;
 function applyView(){
   if(!M)return;
-  V.w=clamp(V.w,M.W/14,M.W);V.h=V.w*M.H/M.W;
-  V.x=clamp(V.x,0,M.W-V.w);V.y=clamp(V.y,0,M.H-V.h);
+  V.w=clamp(V.w,M.W/14,M.W*10);V.h=V.w*M.H/M.W;
+  /* %100 altında harita ekrandan küçük: boşluk içinde serbestçe kaydırılabilir */
+  V.x=clamp(V.x,Math.min(0,M.W-V.w),Math.max(0,M.W-V.w));V.y=clamp(V.y,Math.min(0,M.H-V.h),Math.max(0,M.H-V.h));
   svg.setAttribute('viewBox',V.x.toFixed(2)+' '+V.y.toFixed(2)+' '+V.w.toFixed(2)+' '+V.h.toFixed(2));
   const z=$('zoomLbl');if(z)z.textContent=Math.round(M.W/V.w*100)+'%';
 }
-function resetView(){V.x=0;V.y=0;V.w=M.W;V.h=M.H;applyView()}
+function resetView(){
+  /* haritanın tamamı ekrana sığsın (geniş PC ekranında alt kısım kesilmesin) */
+  const r=svg.getBoundingClientRect(),top=r.top+window.scrollY;
+  const vis=Math.min(r.height,window.innerHeight-top-52);
+  const f=vis>100&&r.height>vis?r.height/vis:1;
+  V.w=M.W*f;V.h=M.H*f;V.x=(M.W-V.w)/2;V.y=0;applyView();
+}
 function zoomAt(newW,cx,cy){
   const r=svg.getBoundingClientRect(),fx=(cx-r.left)/r.width,fy=(cy-r.top)/r.height;
   const px=V.x+fx*V.w,py=V.y+fy*V.h;
-  newW=clamp(newW,M.W/14,M.W);
+  newW=clamp(newW,M.W/14,M.W*10);
   V.w=newW;V.h=newW*M.H/M.W;V.x=px-fx*V.w;V.y=py-fy*V.h;applyView();
 }
 function zoomCenter(f){
@@ -1256,7 +1263,7 @@ function pinchStep(){
   const d=Math.hypot(t[0].x-t[1].x,t[0].y-t[1].y)||1,mx=(t[0].x+t[1].x)/2,my=(t[0].y+t[1].y)/2;
   const r=svg.getBoundingClientRect();
   const px=V.x+(pinch.mx-r.left)/r.width*V.w,py=V.y+(pinch.my-r.top)/r.height*V.h;
-  const nw=clamp(V.w*pinch.d/d,M.W/14,M.W);
+  const nw=clamp(V.w*pinch.d/d,M.W/14,M.W*10);
   V.w=nw;V.h=nw*M.H/M.W;
   V.x=px-(mx-r.left)/r.width*V.w;V.y=py-(my-r.top)/r.height*V.h;
   pinch.d=d;pinch.mx=mx;pinch.my=my;applyView();
