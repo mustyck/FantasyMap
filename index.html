@@ -83,6 +83,9 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .topbar .tgroup{flex-direction:row;gap:4px}
 .ddm{position:absolute;z-index:30;left:0;top:100%;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 8px 28px rgba(0,0,0,.22);width:min(360px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px}
 .ddm[hidden]{display:none}
+.bioUI[hidden]{display:none!important}
+.ddm>.bioUI{margin-top:10px}
+.ddm>.bioUI .tgroup{margin-top:6px}
 .ddm[data-act="draw"] .ero{display:none}
 .ddm:not([data-act="draw"]) .dro{display:none}
 .ddm .ddt{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -172,6 +175,7 @@ input[type=color]{width:100%;height:34px;padding:2px;border:1px solid var(--line
     <div class="ddt" id="ddTitle">Katman</div>
     <div class="tgroup" id="layers" role="group" aria-label="Katman">
           <button type="button" class="seg on" data-layer="coast">Kıyı</button>
+          <button type="button" class="seg bioUI" data-layer="bio" id="bioBtn" hidden>Bölge teması</button>
           <button type="button" class="seg" data-layer="mtn">Dağ</button>
           <button type="button" class="seg" data-layer="hill">Tepe</button>
           <button type="button" class="seg" data-layer="tree">Orman</button>
@@ -184,6 +188,7 @@ input[type=color]{width:100%;height:34px;padding:2px;border:1px solid var(--line
           <button type="button" class="seg ero" data-layer="region">Bölge adları</button>
           <button type="button" class="seg ero" data-layer="orn">Süsler ve simgelerim</button>
         </div>
+        <div class="bioUI" hidden><div class="ddt">Bölge teması</div><div class="tgroup bioRow" role="group" aria-label="Bölge teması"><button type="button" class="seg" data-bio="0">Sade</button><button type="button" class="seg" data-bio="1">Yeşillik</button><button type="button" class="seg" data-bio="2">Kar</button><button type="button" class="seg" data-bio="3">Çöl</button></div></div>
         <div class="sliders">
           <label class="f">Fırça boyutu<input type="range" id="brush" min="8" max="150" value="40"></label>
           <label class="f">Simge / çizgi<input type="range" id="bsize" min="1" max="40" value="10"></label>
@@ -241,6 +246,11 @@ input[type=color]{width:100%;height:34px;padding:2px;border:1px solid var(--line
           <button type="button" data-style="parch">Parşömen</button>
           <button type="button" data-style="color">Renkli</button>
           <button type="button" data-style="blue">Mavi baskı</button>
+        </div>
+        <div class="bioUI" hidden>
+          <p class="note">Bölge teması: seçtiğinizi “Çiz” menüsünden haritaya boyayın.</p>
+          <div class="btns bioRow" role="group" aria-label="Bölge teması"><button type="button" class="seg" data-bio="0">Sade</button><button type="button" class="seg" data-bio="1">Yeşillik</button><button type="button" class="seg" data-bio="2">Kar</button><button type="button" class="seg" data-bio="3">Çöl</button></div>
+          <div class="btns"><button type="button" id="bioAll">Tüm karaya uygula</button></div>
         </div>
       </div>
       <div class="sub"><h3>Simge stili</h3>
@@ -693,6 +703,21 @@ const svg=$('map');
 
 const kf=p=>p[0].toFixed(2)+','+p[1].toFixed(2);
 const closedD=ch=>{const s=chaikin(ch,2);return pathOf(s)+(ch.length>2&&kf(ch[0])===kf(ch[ch.length-1])?'Z':'')};
+/* bölge temaları (yalnızca renkli stilde): 1 yeşillik, 2 kar, 3 çöl */
+const BIOS=[null,
+  {name:'Yeşillik',land:'#b7d78c',town:'#eef6d8',tree:'#2f7d32',treeLine:'#c4e6a6',mtn:'#9fb37e',line:'#3f5f2a'},
+  {name:'Kar',land:'#f2f6fa',town:'#ffffff',tree:'#4f7f7a',treeLine:'#ffffff',mtn:'#dbe8f4',line:'#56748f'},
+  {name:'Çöl',land:'#eccd85',town:'#fbe7b4',tree:'#8b8f35',treeLine:'#ece3a4',mtn:'#d69a5b',line:'#8a4f22'}];
+let BIO=0;
+function bioAt(x,y){return STYLE==='color'&&M&&M.bio?BIOS[M.bio[M.del.find(x,y)]]||null:null}
+function bioPath(b){
+  const fl=[],ins=i=>M.land[i]===1&&M.bio[i]===b;
+  getEdges().forEach(e=>{
+    if(e.c.length===1){if(ins(e.c[0]))fl.push([e.a,e.b])}
+    else if(e.c.length===2&&ins(e.c[0])!==ins(e.c[1]))fl.push([e.a,e.b]);
+  });
+  return chainSegs(fl).map(closedD).join('');
+}
 function getEdges(){
   if(M.edgeReg)return M.edgeReg;
   const vor=M.vor,n=M.n,reg=new Map();
@@ -738,6 +763,10 @@ function baseSvg(){
     +'<path d="'+cd+'" stroke-width="18" opacity=".10"/><path d="'+cd+'" stroke-width="12" opacity=".14"/>'
     +'<path d="'+cd+'" stroke-width="6" opacity=".22"/></g>';
   s+='<path d="'+M.cache.fill+'" fill="'+C.land+'" fill-rule="evenodd" stroke="none"/>';
+  if(STYLE==='color'&&M.bio){
+    if(!M.cache.bio)M.cache.bio=[1,2,3].map(bioPath);
+    M.cache.bio.forEach((d,k)=>{if(d)s+='<path d="'+d+'" fill="'+BIOS[k+1].land+'" fill-rule="evenodd" stroke="none"/>'});
+  }
   s+='<path d="'+cd+'" fill="none" stroke="'+C.ink+'" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>';
   s+='<g id="gBor"><path d="'+(M.autoBor===false?'':M.cache.border)+'" fill="none" stroke="'+C.border+'" stroke-width="1.8" stroke-dasharray="7 4 1.5 4" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/></g>';
   return s;
@@ -791,7 +820,8 @@ function forestInner(){
   let o='';
   const a=M.feat.tree.slice().sort((p,q)=>p.y-q.y);
   for(const t of a){
-    o+='<path d="M'+f1(t.x-t.t)+' '+f1(t.y+t.t*.8)+'L'+f1(t.x)+' '+f1(t.y-t.t*1.3)+'L'+f1(t.x+t.t)+' '+f1(t.y+t.t*.8)+'Z"/>';
+    const bc=bioAt(t.x,t.y);
+    o+='<path d="M'+f1(t.x-t.t)+' '+f1(t.y+t.t*.8)+'L'+f1(t.x)+' '+f1(t.y-t.t*1.3)+'L'+f1(t.x+t.t)+' '+f1(t.y+t.t*.8)+'Z"'+(bc?' fill="'+bc.tree+'"':'')+'/>';
   }
   return o;
 }
@@ -800,14 +830,14 @@ function mountInner(){
   let o='';
   const a=M.feat.mtn.slice().sort((p,q)=>p.y-q.y);
   for(const m of a){
-    const x=m.x,y=m.y,q=m.q;
+    const x=m.x,y=m.y,q=m.q,bc=bioAt(x,y),st=bc?' stroke="'+bc.line+'"':'';
     if(m.k==='m'){
       const py=y-q*1.15,lx=x-q*.95,rx=x+q*.95,by=y+q*.2;
-      o+='<path d="M'+f1(lx)+' '+f1(by)+'L'+f1(x)+' '+f1(py)+'L'+f1(rx)+' '+f1(by)+'Z" fill="'+C.mtn+'"/>';
+      o+='<path d="M'+f1(lx)+' '+f1(by)+'L'+f1(x)+' '+f1(py)+'L'+f1(rx)+' '+f1(by)+'Z" fill="'+(bc?bc.mtn:C.mtn)+'"'+st+'/>';
       o+='<path d="M'+f1(x)+' '+f1(py)+'L'+f1(x+q*.1)+' '+f1(y-q*.1)+'L'+f1(x+q*.35)+' '+f1(by)
-        +'M'+f1(x+q*.1)+' '+f1(py+q*.4)+'L'+f1(x+q*.65)+' '+f1(by)+'" fill="none" stroke-width=".8"/>';
+        +'M'+f1(x+q*.1)+' '+f1(py+q*.4)+'L'+f1(x+q*.65)+' '+f1(by)+'" fill="none" stroke-width=".8"'+st+'/>';
     }else{
-      o+='<path d="M'+f1(x-q*.9)+' '+f1(y)+'Q'+f1(x)+' '+f1(y-q*1.2)+' '+f1(x+q*.9)+' '+f1(y)+'" fill="none"/>';
+      o+='<path d="M'+f1(x-q*.9)+' '+f1(y)+'Q'+f1(x)+' '+f1(y-q*1.2)+' '+f1(x+q*.9)+' '+f1(y)+'" fill="none"'+st+'/>';
     }
   }
   return o;
@@ -908,9 +938,10 @@ function inkMountInner(){
   let o='';
   const a=M.feat.mtn.slice().sort((p,q)=>p.y-q.y);
   for(const f of a){
+    const bc=bioAt(f.x,f.y),st=bc?' stroke="'+bc.line+'"':'';
     for(const p of mountainSym(f)){
-      if(p[0])o+='<path d="'+p[0]+'" fill="'+C.mtn+'"/>';
-      if(p[1])o+='<path d="'+p[1]+'" fill="none" stroke-width=".7"/>';
+      if(p[0])o+='<path d="'+p[0]+'" fill="'+(bc?bc.mtn:C.mtn)+'"'+st+'/>';
+      if(p[1])o+='<path d="'+p[1]+'" fill="none" stroke-width=".7"'+st+'/>';
     }
   }
   return o;
@@ -969,11 +1000,12 @@ function inkForestInner(){
   let o='';
   const a=M.feat.tree.slice().sort((p,q)=>p.y-q.y);
   for(const f of a){
+    const bc=bioAt(f.x,f.y),tf=bc?bc.tree:C.tree,tl=bc?bc.treeLine:C.treeLine;
     for(const p of treeSym(f)){
       const d=p[0],l=p[1];
       const closed=d&&/Z$/.test(d);
-      if(d)o+='<path d="'+d+'"'+(closed?' fill="'+C.tree+'"':' fill="none"')+'/>';
-      if(l)o+='<path d="'+l+'" fill="none" stroke-width=".6"'+(closed?' stroke="'+C.treeLine+'"':'')+'/>';
+      if(d)o+='<path d="'+d+'"'+(closed?' fill="'+tf+'"':' fill="none"'+(bc?' stroke="'+bc.line+'"':''))+'/>';
+      if(l)o+='<path d="'+l+'" fill="none" stroke-width=".6"'+(closed?' stroke="'+tl+'"':bc?' stroke="'+bc.line+'"':'')+'/>';
     }
   }
   return o;
@@ -1010,7 +1042,7 @@ function labelXY(it){
   const f=it.fs||fsz(it.type),d=symR(it)+4;
   return [it.x+(it.flip?-d:d)+it.lx,it.y+f*.3+it.ly];
 }
-function shapeOf(it){return it.type==='orn'?ornMarkup(it):usesDot(it)?dotShape(it.type):settleMarkup(it)}
+function shapeOf(it){if(it.type==='orn')return ornMarkup(it);const bc=bioAt(it.x,it.y),land=bc?bc.town:C.land;return usesDot(it)?dotShape(it.type,land):settleMarkup(it,land)}
 function mkTf(it){return 'translate('+it.x.toFixed(1)+' '+it.y.toFixed(1)+')'+(it.type==='orn'?(it.rot?' rotate('+it.rot+')':'')+' scale('+(it.sc||1)+')':'')}
 function lblTf(it){const xy=labelXY(it);return 'translate('+xy[0].toFixed(1)+' '+xy[1].toFixed(1)+')'+(it.rot?' rotate('+it.rot+')':'')}
 function labelSvg(it,f,anchor,fillDef,weight,style,ls){
@@ -1025,8 +1057,8 @@ function labelSvg(it,f,anchor,fillDef,weight,style,ls){
   }else inner='<text'+at+'>'+txt+'</text>';
   return '<g data-id="'+it.id+'" data-part="label" transform="'+lblTf(it)+'" style="cursor:grab">'+inner+'</g>';
 }
-function dotShape(t){
-  const st='fill="'+C.land+'" stroke="'+C.ink+'" stroke-width="2"';
+function dotShape(t,land){
+  const st='fill="'+(land||C.land)+'" stroke="'+C.ink+'" stroke-width="2"';
   if(t==='capital')return '<circle r="8" '+st+'/><circle r="3.6" fill="'+C.ink+'"/>';
   if(t==='city')return '<circle r="5.5" '+st+'/><circle r="2" fill="'+C.ink+'"/>';
   return '<circle r="3" fill="'+C.ink+'"/>';
@@ -1145,6 +1177,7 @@ function select(id,fromList){
 }
 function removeSel(){
   if(!SEL||!M)return;
+  pushHist(snapshot(true));
   M.places=M.places.filter(p=>p.id!==SEL);M.regions=M.regions.filter(r=>r.id!==SEL);
   SEL=null;dirty=true;renderPlaces();buildList();syncSel();
 }
@@ -1210,10 +1243,30 @@ document.addEventListener('keydown',e=>{
 ['fsr','fsc','fsv'].forEach(id=>$(id).addEventListener('input',renderPlaces));
 ['lRip','lRiv','lLake','lRoad','lBor','lMtn','lFor','lLab'].forEach(id=>$(id).addEventListener('change',applyLayers));
 
+/* bölge teması seçimi */
+function markBio(){
+  document.querySelectorAll('.bioUI').forEach(e=>e.hidden=STYLE!=='color');
+  document.querySelectorAll('.bioRow button').forEach(b=>b.classList.toggle('on',+b.dataset.bio===BIO));
+  $('bioBtn').textContent=BIOS[BIO]?BIOS[BIO].name+' bölgesi':'Sade zemin';
+}
+document.querySelectorAll('.bioRow button').forEach(b=>b.addEventListener('click',()=>{
+  BIO=+b.dataset.bio;markBio();
+  if(LAYER!=='coast')LAYER='bio';
+  if(ACT==='erase')setAct('draw');else if(ACT==='draw')setLayer(LAYER);
+  else{document.querySelectorAll('#layers button').forEach(x=>x.classList.toggle('on',x.dataset.layer===LAYER))}
+  labelActs();
+}));
+$('bioAll').addEventListener('click',()=>{
+  if(!M)return;
+  pushHist(snapshot(false));
+  for(let i=0;i<M.n;i++)M.bio[i]=M.land[i]?BIO:0;
+  M.cache=null;buildScene();msg((BIOS[BIO]?BIOS[BIO].name:'Sade zemin')+' tüm karaya uygulandı.');
+});
+
 /* stil seçimi */
 function markStyle(){document.querySelectorAll('#styles button').forEach(b=>b.classList.toggle('on',b.dataset.style===STYLE))}
 document.querySelectorAll('#styles button').forEach(b=>b.addEventListener('click',()=>{
-  STYLE=b.dataset.style;markStyle();if(M)buildScene();
+  STYLE=b.dataset.style;markStyle();if(STYLE!=='color'&&LAYER==='bio'){LAYER='coast';setAct(ACT)}markBio();labelActs();if(M)buildScene();
 }));
 
 /* yakınlaştırma ve kaydırma */
@@ -1307,12 +1360,12 @@ function styOf(it){return it.sty||defaultSty(it)}
 function usesDot(it){return it.type==='orn'?false: PSYM==='dot'||styOf(it)==='dot'||!SHAPES[styOf(it)]}
 function symR(it){if(it.type==='orn')return ORN_R[it.k]||30;return usesDot(it)?radius(it.type):(SYM_R[it.type]||8)}
 function hitR(it){if(it.type==='orn')return ORN_R[it.k]||30;return usesDot(it)?13:(HIT_R[it.type]||12)}
-function settleMarkup(it){
+function settleMarkup(it,land){
   const sh=SHAPES[styOf(it)];
   let o='<g transform="translate(0 '+sh.dy+')" stroke="'+C.ink+'" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round">';
   for(const d of sh.p){
     if(d[0]==='~')o+='<path d="'+d.slice(1)+'" fill="none" stroke-width=".9"/>';
-    else o+='<path d="'+d+'" fill="'+C.land+'"/>';
+    else o+='<path d="'+d+'" fill="'+(land||C.land)+'"/>';
   }
   return o+'</g>';
 }
@@ -1532,6 +1585,7 @@ function updateSelOps(it){
 $('selDel2').addEventListener('click',removeSel);
 $('selDup').addEventListener('click',()=>{
   const it=SEL&&find(SEL);if(!it||!M)return;
+  pushHist(snapshot(true));
   const c=Object.assign({},it,{id:(it.type==='region'?'r':'p')+(M.nid++),x:clamp(it.x+24,6,M.W-6),y:clamp(it.y+24,6,M.H-6)});
   (it.type==='region'?M.regions:M.places).push(c);SEL=c.id;dirty=true;renderPlaces();buildList();syncSel();
 });
@@ -1561,6 +1615,7 @@ const isLine=l=>l==='river'||l==='road'||l==='border';
 const GID={mtn:'gMtn',hill:'gMtn',tree:'gFor',river:'gRiv',lake:'gLake',road:'gRoad',border:'gUBor'};
 const FKEY={mtn:'mtn',hill:'mtn',tree:'tree',river:'river',lake:'lake',road:'road',border:'border'};
 const INFO={
+  bio:['Seçili bölge temasını fırçayla karaya boyayın.','Fırçanın altındaki bölge temasını kaldırır.'],
   place:['','Fırçanın altındaki başkent, şehir ve köyleri siler.'],
   region:['','Fırçanın altındaki bölge adlarını siler.'],
   orn:['','Fırçanın altındaki süsleri ve kendi simgelerinizi siler.'],
@@ -1614,10 +1669,12 @@ function setLayer(l){
   document.querySelectorAll('#layers button').forEach(b=>b.classList.toggle('on',b.dataset.layer===l));
   if(ACT==='move')setAct('draw');else updateInfo();
 }
-const LAYER_NAME={place:'Yerler',region:'Bölge adları',orn:'Süsler',coast:'Kıyı',mtn:'Dağ',hill:'Tepe',tree:'Orman',river:'Nehir',lake:'Göl',road:'Yol',border:'Sınır'};
-function layName(){return LAYER==='stamp'&&STAMP?'Simge – '+STAMP.name:LAYER_NAME[LAYER]}
+const LAYER_NAME={bio:'Bölge teması',place:'Yerler',region:'Bölge adları',orn:'Süsler',coast:'Kıyı',mtn:'Dağ',hill:'Tepe',tree:'Orman',river:'Nehir',lake:'Göl',road:'Yol',border:'Sınır'};
+function layName(){if(LAYER==='bio')return ACT==='erase'?'Bölge teması':BIOS[BIO]?BIOS[BIO].name+' bölgesi':'Sade zemin';
+  if(LAYER==='coast'&&STYLE==='color'&&BIOS[BIO])return 'Kıyı ('+BIOS[BIO].name+')';
+  return LAYER==='stamp'&&STAMP?'Simge – '+STAMP.name:LAYER_NAME[LAYER]}
 function labelActs(){
-  document.querySelectorAll('#acts .lay').forEach(sp=>{const er=sp.parentElement.dataset.act==='erase';sp.textContent=': '+(er&&LAYER==='stamp'?LAYER_NAME.orn:layName())});
+  document.querySelectorAll('#acts .lay').forEach(sp=>{const er=sp.parentElement.dataset.act==='erase';sp.textContent=': '+(er&&LAYER==='stamp'?LAYER_NAME.orn:er&&(LAYER==='coast'||LAYER==='bio')?LAYER_NAME[LAYER]:layName())});
   $('ddTitle').textContent=(ACT==='erase'?'Silinecek: ':'Çizilecek: ')+layName();
   $('stampBtn').textContent=STAMP?'Simge: '+STAMP.name:'Simge yerleştir';
 }
@@ -1684,9 +1741,9 @@ document.querySelectorAll('#layers button').forEach(b=>b.addEventListener('click
   }
   setLayer(b.dataset.layer);labelActs();closeDd()}));
 
-function snapshot(items){const s={land:M.land.slice(),h:M.h.slice(),terr:M.terr.slice(),lakec:M.lakec.slice(),feat:JSON.stringify(M.feat),ab:M.autoBor!==false};if(items){s.pl=JSON.stringify(M.places);s.rg=JSON.stringify(M.regions)}return s}
+function snapshot(items){const s={land:M.land.slice(),h:M.h.slice(),terr:M.terr.slice(),lakec:M.lakec.slice(),bio:M.bio.slice(),feat:JSON.stringify(M.feat),ab:M.autoBor!==false};if(items){s.pl=JSON.stringify(M.places);s.rg=JSON.stringify(M.regions)}return s}
 function restore(sn){
-  M.land.set(sn.land);M.h.set(sn.h);M.terr.set(sn.terr);M.lakec.set(sn.lakec);M.feat=JSON.parse(sn.feat);M.autoBor=sn.ab!==false;M.cache=null;M.lcache=null;
+  M.land.set(sn.land);M.h.set(sn.h);M.terr.set(sn.terr);M.lakec.set(sn.lakec);M.bio.set(sn.bio);M.feat=JSON.parse(sn.feat);M.autoBor=sn.ab!==false;M.cache=null;M.lcache=null;
   if(sn.pl){M.places=JSON.parse(sn.pl);M.regions=JSON.parse(sn.rg);if(SEL&&!find(SEL))SEL=null;buildList();syncSel()}
   buildScene();renderPlaces();
 }
@@ -1726,7 +1783,7 @@ function paintCoast(q){
   for(let i=0;i<M.n;i++){
     if(P.set.has(i))continue;
     if(Math.hypot(M.pts[i][0]-q.x,M.pts[i][1]-q.y)>r)continue;
-    const want=P.layer==='lake'?(P.act==='draw'?(M.land[i]&&!M.lakec[i]):M.lakec[i]===1):(P.act==='draw'?!M.land[i]:M.land[i]===1);
+    const want=P.layer==='bio'?M.land[i]===1&&M.bio[i]!==(P.act==='draw'?BIO:0):P.layer==='lake'?(P.act==='draw'?(M.land[i]&&!M.lakec[i]):M.lakec[i]===1):(P.act==='draw'?!M.land[i]:M.land[i]===1);
     if(!want)continue;
     P.set.add(i);P.d+=cellPath(i);
   }
@@ -1833,7 +1890,7 @@ function strokeStart(e){
 }
 function strokeMove(q){
   const P=painting,r=+$('brush').value,L=P.layer;
-  if(L==='coast'||L==='lake')paintCoast(q);
+  if(L==='coast'||L==='lake'||L==='bio')paintCoast(q);
   else if(P.act==='erase'){
     if(!P.last)eraseAt(q);
     else{
@@ -1855,6 +1912,10 @@ function cancelStroke(){
 function finishStroke(){
   const P=painting;painting=null;
   if(P.layer==='coast'){commitCoast(P);return}
+  if(P.layer==='bio'){
+    if(P.set.size){pushHist(P.snap);for(const i of P.set)M.bio[i]=P.act==='draw'?BIO:0;M.cache=null;buildScene()}
+    drawBrush(null);return;
+  }
   if(P.layer==='lake'){commitLake(P);return}
   if(P.act==='draw'&&isLine(P.layer)){
     if(P.pts.length>=2){M.feat[P.layer].push({pts:P.pts});P.changed=true;touch(GID[P.layer])}
@@ -1866,8 +1927,8 @@ function commitCoast(P){
   if(!P.set.size){drawBrush(null);return}
   pushHist(P.snap);
   for(const i of P.set){
-    if(P.act==='draw'){let s=0,c=0;for(const j of M.nb[i])if(M.land[j]){s+=M.h[j];c++}M.land[i]=1;M.h[i]=Math.max(.06,c?s/c*.7:.08)}
-    else{M.land[i]=0;M.h[i]=-.03}
+    if(P.act==='draw'){let s=0,c=0;for(const j of M.nb[i])if(M.land[j]){s+=M.h[j];c++}M.land[i]=1;M.h[i]=Math.max(.06,c?s/c*.7:.08);M.bio[i]=STYLE==='color'?BIO:0}
+    else{M.land[i]=0;M.h[i]=-.03;M.bio[i]=0}
   }
   afterLand();
 }
@@ -1901,7 +1962,7 @@ svg.addEventListener('pointerdown',e=>{
     e.preventDefault();return;
   }
   if(!M)return;
-  if(e.pointerType==='mouse'&&(e.button===1||e.shiftKey)){startPan(e);return}
+  if(e.pointerType==='mouse'&&(e.button===1||e.shiftKey||spaceDown)){startPan(e);return}
   if(ACT==='draw'&&LAYER==='stamp'&&STAMP){stampStart(e);return}
   if(ACT!=='move'){strokeStart(e);return}
   const t=e.target.closest&&e.target.closest('[data-id]');
@@ -1950,7 +2011,7 @@ svg.addEventListener('pointermove',e=>{
     if(panning.dist<4&&SEL)select(null);
     panning=null;return;
   }
-  if(drag&&drag.id===e.pointerId){try{svg.releasePointerCapture(e.pointerId)}catch(_){}const tap=!drag.moved;if(drag.moved)dirty=true;drag=null;if(tap&&ev==='pointerup')autoText()}
+  if(drag&&drag.id===e.pointerId){try{svg.releasePointerCapture(e.pointerId)}catch(_){}const tap=!drag.moved;if(drag.moved){dirty=true;renderPlaces()}drag=null;if(tap&&ev==='pointerup')autoText()}
 }));
 svg.addEventListener('pointerleave',()=>{if(!painting)drawBrush(null)});
 
@@ -1960,7 +2021,7 @@ function projectJSON(){
   const flat=[];for(const p of M.pts)flat.push(+p[0].toFixed(2),+p[1].toFixed(2));
   const opts={};OPT_IDS.forEach(id=>{opts[id]=$(id).value});
   return JSON.stringify({app:'harita-atolyesi',v:2,W:M.W,H:M.H,seed:M.seed,style:STYLE,sym:SYM,psym:PSYM,opts:opts,
-    pts:flat,land:rle(M.land),terr:rle(M.terr),lake:rle(M.lakec),h:Array.from(M.h,v=>+v.toFixed(3)),capCells:M.capCells,
+    pts:flat,land:rle(M.land),terr:rle(M.terr),lake:rle(M.lakec),bio:rle(M.bio),h:Array.from(M.h,v=>+v.toFixed(3)),capCells:M.capCells,
     places:M.places,regions:M.regions,used:Array.from(M.used),feat:M.feat,icons:ICONS,autoBor:M.autoBor!==false});
 }
 function numArr(a){return Array.isArray(a)?a.map(p=>[+p[0]||0,+p[1]||0,+p[2]||1.5]):[]}
@@ -1989,11 +2050,12 @@ function loadProject(o){
   const op=o.opts||{};
   OPT_IDS.forEach(id=>{if(op[id]!==undefined&&$(id))$(id).value=String(op[id])});
   $('w').value=W;$('h').value=H;$('seed').value=o.seed||'';
-  STYLE=STYLES[o.style]?o.style:'bw';markStyle();SYM=o.sym==='ink'?'ink':'simple';markSym();PSYM=o.psym==='dot'?'dot':'ink';markPsym();
+  STYLE=STYLES[o.style]?o.style:'bw';markStyle();SYM=o.sym==='ink'?'ink':'simple';markSym();PSYM=o.psym==='dot'?'dot':'ink';markPsym();markBio();
   M={W:W,H:H,n:n,pts:pts,del:mesh.del,vor:mesh.vor,nb:mesh.nb,cs:Math.sqrt(W*H/n),h:h,land:land,terr:terr,
     capCells:(o.capCells||[]).filter(c=>c>=0&&c<n),places:places,regions:regions,used:new Set((o.used||[]).map(String)),
     nid:100000,feat:feat,seed:o.seed||1,rivers:+op.rivers||5,rnd:mulberry32((+o.seed||1)+99),cache:null};
   M.autoBor=o.autoBor!==false;
+  M.bio=Array.isArray(o.bio)?unrle(o.bio,Uint8Array,n):new Uint8Array(n);
   M.lakec=Array.isArray(o.lake)?unrle(o.lake,Uint8Array,n):new Uint8Array(n);
   for(const poly of oldLakes){
     if(poly.length<3)continue;
@@ -2112,7 +2174,7 @@ function build(seed){
   setTimeout(()=>{
     try{M=generate(o);bake(M,seed)}catch(err){msg('Harita üretilemedi: '+err.message);return}
     ptrs.clear();pinch=null;panning=null;drag=null;painting=null;
-    M.lakec=new Uint8Array(M.n);M.cache=null;M.lcache=null;M.seed=seed;hist=[];dirty=false;$('undo').disabled=true;SEL=null;
+    M.lakec=new Uint8Array(M.n);M.bio=new Uint8Array(M.n);M.cache=null;M.lcache=null;M.seed=seed;hist=[];dirty=false;$('undo').disabled=true;SEL=null;
     resetView();buildScene();buildList();syncSel();pngInfo();msg('');
   },20);
 }
@@ -2142,8 +2204,57 @@ function autoText(){
   const s=$('selSize').closest('.sub');
   if(s&&s.classList.contains('closed')){s.classList.remove('closed');const h=s.querySelector(':scope>h3');if(h)h.setAttribute('aria-expanded','true')}
 }
-updateInfo();
-build(newSeed());
+/* klavye kısayolları */
+var spaceDown=false,tabNav=false;
+document.addEventListener('keydown',e=>{if(e.key==='Tab')tabNav=true},true);
+document.addEventListener('pointerdown',()=>{tabNav=false},true);
+const typing=()=>{const a=document.activeElement;return !!a&&(a.tagName==='TEXTAREA'||a.tagName==='SELECT'||(a.tagName==='INPUT'&&!/^(range|checkbox|button|radio|color)$/.test(a.type)))};
+document.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&!e.altKey){
+    if(k==='s'){e.preventDefault();$('saveProj').click()}
+    else if(k==='z'&&!e.shiftKey&&!typing()){e.preventDefault();if(!painting&&!stamping)$('undo').click()}
+    return;
+  }
+  const a=document.activeElement;
+  /* klavyeyle gezilirken boşluk düğmeye basmaya devam etsin */
+  if(e.code==='Space'&&!typing()&&!(tabNav&&a&&a!==document.body)){
+    e.preventDefault();spaceDown=true;svg.style.cursor='grab';
+    if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  }
+},true);
+const spaceUp=()=>{if(spaceDown){spaceDown=false;svg.style.cursor=ACT==='move'?'':'crosshair'}};
+document.addEventListener('keyup',e=>{if(e.code==='Space')spaceUp()});
+window.addEventListener('blur',spaceUp);
+
+/* otomatik kayıt: son harita cihazda saklanır, açılışta geri gelir */
+let lastSaved='',db=null;
+function idb(){return db||(db=new Promise((ok,no)=>{const r=indexedDB.open('harita-atolyesi',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}))}
+async function idbDo(mode,fn){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=fn(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})}
+let saveWarned=false;
+function autoSave(){
+  if(!M||painting||stamping||drag)return;
+  const data=projectJSON();if(data===lastSaved)return;
+  lastSaved=data;
+  idbDo('readwrite',st=>st.put(data,'son')).catch(()=>{lastSaved='';if(!saveWarned){saveWarned=true;msg('Otomatik kayıt yapılamıyor. “Projeyi kaydet” ile yedek alın.')}});
+}
+async function start(){
+  let data=null;
+  try{data=await idbDo('readonly',st=>st.get('son'))}catch(_){}
+  if(data&&window.d3&&d3.Delaunay){
+    try{loadProject(JSON.parse(data));lastSaved=data;dirty=true;msg('Son haritanız geri yüklendi.')}
+    catch(_){
+      /* açılamayan kaydı silmeden kenara al */
+      try{await idbDo('readwrite',st=>st.put(data,'bozuk'))}catch(e){}
+      build(newSeed());
+    }
+  }else build(newSeed());
+  setInterval(autoSave,3000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')autoSave()});
+  window.addEventListener('pagehide',autoSave);
+}
+updateInfo();markBio();
+start();
 })();
 </script>
 
